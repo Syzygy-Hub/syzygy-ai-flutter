@@ -1,6 +1,7 @@
 name: syzygy_ai_flutter
 version: 3.0.0
 description: "AI layer contracts for the Syzygy Flutter ecosystem"
+homepage: https://github.com/Syzygy-Hub/syzygy-ai-flutter
 repository: https://github.com/Syzygy-Hub/syzygy-ai-flutter
 
 environment:

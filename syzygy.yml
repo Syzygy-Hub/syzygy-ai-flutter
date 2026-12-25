@@ -1,7 +1,10 @@
 name: syzygy-ai-flutter
-layer: ai
+type: ai
 platform: flutter
+language: dart
+package_manager: pub.dev
+license: MIT
 version: 3.0.0
-foundation: ">=3.0.0"
+syzygy_foundation: ">=3.0.0"
 description: "AI layer contracts for Flutter — LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, MemoryManager"
 contracts: [LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, MemoryManager, NamespacedMemoryManager, ToolCall]
