@@ -1,30 +1,43 @@
-sealed class AIError implements Exception {
-  const AIError(this.message);
+/// The stable values of [AIError.code].
+abstract final class AIErrorCode {
+  static const authentication = 'authentication';
+  static const permissionDenied = 'permission_denied';
+  static const rateLimited = 'rate_limited';
+  static const network = 'network';
+  static const timeout = 'timeout';
+  static const invalidRequest = 'invalid_request';
+  static const notFound = 'not_found';
+  static const contextLengthExceeded = 'context_length_exceeded';
+  static const provider = 'provider';
+  static const invalidResponse = 'invalid_response';
+  static const streamInterrupted = 'stream_interrupted';
+  static const cancelled = 'cancelled';
+}
+
+/// The error thrown by providers and agents.
+final class AIError implements Exception {
+  const AIError(
+    this.code,
+    this.message, {
+    this.status,
+    this.retryAfterMs,
+    this.cause,
+  });
+
+  /// One of the [AIErrorCode] values.
+  final String code;
   final String message;
-}
 
-final class AuthenticationFailure extends AIError {
-  const AuthenticationFailure(super.message);
-}
+  /// HTTP status, when the error came from an HTTP response.
+  final int? status;
 
-final class RateLimited extends AIError {
-  const RateLimited({this.retryAfterMs}) : super('Rate limited');
-  final int? retryAfterMs; // retry-after in milliseconds
-}
+  /// How long the server asked the caller to wait, in milliseconds.
+  final int? retryAfterMs;
 
-final class AINetworkError extends AIError {
-  const AINetworkError(super.message, {this.cause});
+  /// The underlying error. It is not part of [toString].
   final Object? cause;
-}
 
-final class InvalidRequest extends AIError {
-  const InvalidRequest(super.message);
-}
-
-final class ProviderFailure extends AIError {
-  const ProviderFailure(super.message);
-}
-
-final class Cancelled extends AIError {
-  const Cancelled() : super('Cancelled');
+  @override
+  String toString() =>
+      'AIError($code${status == null ? '' : ', $status'}): $message';
 }
