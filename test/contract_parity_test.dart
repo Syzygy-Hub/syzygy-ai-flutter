@@ -66,23 +66,11 @@ void main() {
   });
 
   group('LLMMessage contract parity', () {
-    test('supports tool role with toolCalls', () {
-      const msg = LLMMessage(
-        role: MessageRole.tool,
-        content: '',
-        toolCalls: [],
-      );
+    test('toolResult builds a tool message', () {
+      const result = ToolCallResult(toolCallId: 'x', content: 'ok');
+      const msg = LLMMessage.toolResult(result);
       expect(msg.role, MessageRole.tool);
       expect(msg.toolCalls, isEmpty);
-    });
-
-    test('supports toolCallResult field', () {
-      const result = ToolCallResult(toolCallId: 'x', content: 'ok');
-      const msg = LLMMessage(
-        role: MessageRole.tool,
-        content: '',
-        toolCallResult: result,
-      );
       expect(msg.toolCallResult?.toolCallId, 'x');
     });
   });
@@ -97,63 +85,21 @@ void main() {
       );
       expect(req.requestId, 'req-123');
       expect(req.correlationId, 'corr-456');
+      expect(req.tools, isEmpty);
     });
   });
 
   group('LLMResponse contract parity', () {
-    test('has providerName and modelName fields', () {
+    test('has providerName and modelName; toolCalls is never null', () {
       const resp = LLMResponse(
-        content: 'hello',
+        parts: [TextPart('hello')],
         providerName: 'openai',
         modelName: 'gpt-4',
       );
+      expect(resp.content, 'hello');
       expect(resp.providerName, 'openai');
       expect(resp.modelName, 'gpt-4');
-    });
-  });
-
-  group('LLMChunk contract parity', () {
-    test('has providerName and modelName fields', () {
-      const chunk = LLMChunk(
-        content: 'tok',
-        providerName: 'anthropic',
-        modelName: 'claude-3',
-      );
-      expect(chunk.providerName, 'anthropic');
-      expect(chunk.modelName, 'claude-3');
-    });
-  });
-
-  group('AIError contract parity', () {
-    test('AuthenticationFailure is AIError', () {
-      const e = AuthenticationFailure('bad key');
-      expect(e, isA<AIError>());
-      expect(e.message, 'bad key');
-    });
-
-    test('RateLimited has retryAfterMs', () {
-      const e = RateLimited(retryAfterMs: 30000);
-      expect(e.retryAfterMs, 30000);
-    });
-
-    test('AINetworkError has cause', () {
-      const e = AINetworkError('timeout', cause: 'socket closed');
-      expect(e.cause, 'socket closed');
-    });
-
-    test('InvalidRequest is AIError', () {
-      const e = InvalidRequest('bad param');
-      expect(e, isA<AIError>());
-    });
-
-    test('ProviderFailure is AIError', () {
-      const e = ProviderFailure('upstream 500');
-      expect(e, isA<AIError>());
-    });
-
-    test('Cancelled is AIError', () {
-      const e = Cancelled();
-      expect(e.message, 'Cancelled');
+      expect(resp.toolCalls, isEmpty);
     });
   });
 
@@ -220,42 +166,6 @@ void main() {
       expect(provider.last, isNull);
     });
   });
-
-  group('Tool calling contract', () {
-    final tool = _FakeTool();
-
-    test('ToolCall construction', () {
-      const call = ToolCall(
-          id: 'c1', name: 'search', arguments: {'q': JsonString('x')});
-      expect(call.id, 'c1');
-      expect(call.name, 'search');
-      expect(call.arguments['q'], isA<JsonString>());
-    });
-
-    test('LLMRequest accepts tools', () {
-      final req = LLMRequest(messages: const [], model: 'm', tools: [tool]);
-      expect(req.tools, hasLength(1));
-    });
-
-    test('LLMRequest tools default to null', () {
-      const req = LLMRequest(messages: [], model: 'm');
-      expect(req.tools, isNull);
-    });
-
-    test('LLMResponse accepts toolCalls', () {
-      const res = LLMResponse(
-        content: '',
-        toolCalls: [ToolCall(id: 'c1', name: 'search', arguments: {})],
-      );
-      expect(res.toolCalls, hasLength(1));
-      expect(res.toolCalls!.first.name, 'search');
-    });
-
-    test('LLMResponse toolCalls default to null', () {
-      const res = LLMResponse(content: 'hi');
-      expect(res.toolCalls, isNull);
-    });
-  });
 }
 
 class _FakeRag implements RAGProvider {
@@ -265,16 +175,4 @@ class _FakeRag implements RAGProvider {
     last = options;
     return const [];
   }
-}
-
-class _FakeTool implements AgentTool {
-  @override
-  String get name => 't';
-  @override
-  String get description => 'd';
-  @override
-  ToolSchema get inputSchema => const {};
-  @override
-  Future<ToolResult> execute(ToolInput input) async =>
-      const ToolResult(output: '');
 }

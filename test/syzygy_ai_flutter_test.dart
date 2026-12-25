@@ -4,8 +4,8 @@ import 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart';
 
 void main() {
   test('LLMRequest is constructible', () {
-    const req = LLMRequest(
-      messages: [LLMMessage(role: MessageRole.user, content: 'hi')],
+    final req = LLMRequest(
+      messages: [LLMMessage.fromText(MessageRole.user, 'hi')],
       model: 'test',
     );
     expect(req.model, equals('test'));

@@ -1,12 +1,24 @@
+import '../llm/tool_call.dart';
+import 'agent_tool.dart';
+
+enum AgentStepStatus {
+  ok,
+  error,
+  denied,
+  timeout,
+  notFound,
+  invalidArguments,
+  skipped
+}
+
+/// One tool call of an agent run and what came of it.
 class AgentStep {
-  final String action;
-  final Map<String, dynamic> input;
-  final String output;
-  final Map<String, String> metadata;
+  final ToolCall toolCall;
+  final ToolResult result;
+  final AgentStepStatus status;
   const AgentStep({
-    required this.action,
-    required this.input,
-    required this.output,
-    this.metadata = const {},
+    required this.toolCall,
+    required this.result,
+    required this.status,
   });
 }
