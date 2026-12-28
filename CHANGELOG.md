@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [3.5.7] - 2026-12-28
+
+### Added
+- `FakeLLMProvider`, which needs no key or network
+- `ClaudeProvider` for the Claude Messages API (version `2026-10-21`). It does not send `temperature` or `topP`, which that version rejects
+- `CustomLLMProvider`, `CustomLLMSpec` and `CustomHttpRequest` for any other server
+- `AIError.toSyzygyError()` and `AISyzygyError`, the Foundation `SyzygyError` view of an AI error
+- `InMemoryMemoryManager` and `InMemoryRAGProvider`
+
 ## [3.5.0] - 2026-12-26
 
 ### Breaking Changes

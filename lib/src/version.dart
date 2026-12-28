@@ -1,2 +1,2 @@
 /// Auto-updated by release process. Do not edit manually.
-const String kSyzygyAIVersion = '3.5.0';
+const String kSyzygyAIVersion = '3.5.7';

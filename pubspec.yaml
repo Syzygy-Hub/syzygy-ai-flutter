@@ -1,5 +1,5 @@
 name: syzygy_ai_flutter
-version: 3.5.0
+version: 3.5.7
 description: "AI layer for the Syzygy ecosystem: LLM contracts, an OpenAI-compatible streaming provider and a tool-calling agent."
 homepage: https://github.com/Syzygy-Hub/syzygy-ai-flutter
 repository: https://github.com/Syzygy-Hub/syzygy-ai-flutter

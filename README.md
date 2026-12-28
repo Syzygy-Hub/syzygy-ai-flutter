@@ -1,4 +1,4 @@
-[![Flutter](https://img.shields.io/badge/Flutter-Dart-7F77DD?style=flat)](https://flutter.dev/) [![Dart](https://img.shields.io/badge/Dart-3.0-1D9E75?logo=dart&logoColor=white&style=flat)](https://dart.dev) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-ai-flutter/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-flutter/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.0-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-flutter/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
+[![Flutter](https://img.shields.io/badge/Flutter-Dart-7F77DD?style=flat)](https://flutter.dev/) [![Dart](https://img.shields.io/badge/Dart-3.0-1D9E75?logo=dart&logoColor=white&style=flat)](https://dart.dev) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-ai-flutter/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-flutter/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.7-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-flutter/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Syzygy-Hub/.github/main/brand/assets/banners/syzygy-banner-dark-1200.png">
@@ -7,11 +7,11 @@
 
 # syzygy-ai-flutter
 
-The AI layer of the Syzygy Flutter ecosystem: LLM, agent, embedding, RAG and memory contracts, an OpenAI-compatible streaming provider and a tool-calling agent. Pure Dart.
+The AI layer of the Syzygy Flutter ecosystem: LLM, agent, embedding, RAG and memory contracts, OpenAI-style, Claude, custom and fake providers, in-memory memory and search, and a tool-calling agent. Pure Dart.
 
 ## About
 
-Depend on the contracts to stay independent of any AI provider, or use `OpenAICompatibleProvider` and `Agent` directly.
+Depend on the contracts to stay independent of any AI provider, or use the built-in providers and `Agent` directly.
 
 ## Role in the Syzygy Ecosystem
 
@@ -44,6 +44,82 @@ Future<void> main() async {
 ```
 
 Messages can carry several parts (`TextPart`, `ImagePart`, `FilePart`). `LLMRequest` also takes `toolChoice` and `responseFormat`.
+
+## Claude
+
+```dart
+import 'dart:io';
+
+import 'package:syzygy_ai_flutter/syzygy_ai_flutter.dart';
+
+LLMProvider claude() => ClaudeProvider(
+      // Local testing only. See "API keys" below.
+      apiKey: () async => Platform.environment['ANTHROPIC_API_KEY'],
+    );
+```
+
+It calls `POST {baseUrl}/v1/messages` with `anthropic-version: 2026-10-21`.
+
+- `temperature` and `topP` are never sent: this API version rejects them.
+- `maxTokens` defaults to 16000.
+- A JSON schema response format works; the plain JSON-object format is an `invalid_request` error.
+- Images are sent; files are an `invalid_request` error. Thinking parts are not sent back.
+- The https and redirect rules are the same as for `OpenAICompatibleProvider`.
+
+## Any other server
+
+`CustomLLMProvider` does the transport, https rule, timeouts, cancellation and HTTP errors. You say how to build a request and read a reply.
+
+```dart
+import 'dart:convert';
+
+import 'package:syzygy_ai_flutter/syzygy_ai_flutter.dart';
+
+LLMProvider custom() => CustomLLMProvider(CustomLLMSpec(
+      buildRequest: (request, {required stream}) => CustomHttpRequest(
+        url: 'https://api.your-app.example/chat',
+        body: jsonEncode({
+          'prompt': request.messages.last.text,
+          'stream': stream,
+        }),
+      ),
+      readResponse: (body) => LLMResponse(parts: [
+        TextPart((jsonDecode(body) as Map)['reply'] as String),
+      ]),
+      // One reader per stream. It ends the reply with `StreamDone`.
+      newStreamReader: () {
+        final text = StringBuffer();
+        return (line) {
+          if (line == 'end') {
+            return [
+              StreamDone(LLMResponse(parts: [TextPart('$text')])),
+            ];
+          }
+          text.write(line);
+          return [TextDelta(line)];
+        };
+      },
+    ));
+```
+
+## Fake provider
+
+`FakeLLMProvider()` needs no key or network. It answers "dark mode" and "light mode" with a `set_theme` tool call, a tool result with "Done.", and anything else with a demo reply. `delayMs` (default 30) paces it, and `failWith: AIErrorCode.rateLimited` makes it fail.
+
+## Memory and search
+
+```dart
+import 'package:syzygy_ai_flutter/syzygy_ai_flutter.dart';
+
+Future<void> search() async {
+  final documents = InMemoryRAGProvider()
+    ..add('1', 'Refunds take five days', metadata: {'topic': 'billing'});
+  final chunks = await documents.retrieve('refund days');
+  print(chunks.map((c) => '${c.id}: ${c.score}'));
+}
+```
+
+`InMemoryMemoryManager` is the in-memory `NamespacedMemoryManager`. Both match whole words and keep nothing after the app closes.
 
 ## API keys
 
@@ -150,6 +226,8 @@ Future<void> runAgent(LLMProvider provider) async {
 
 Providers and agents throw `AIError`, with a `code` from `AIErrorCode`: `authentication`, `permission_denied`, `rate_limited`, `network`, `timeout`, `invalid_request`, `not_found`, `context_length_exceeded`, `provider`, `invalid_response`, `stream_interrupted`, `cancelled`. It also has `message`, `status`, `retryAfterMs` and `cause`.
 
+`error.toSyzygyError()` gives the Foundation `SyzygyError` view, for code that handles any Syzygy error. `AIError` cannot implement `SyzygyError` itself, because its `code` is a `String`.
+
 ```dart
 import 'package:syzygy_ai_flutter/syzygy_ai_flutter.dart';
 
@@ -222,7 +300,7 @@ For the full release standard see the [Syzygy-Hub/.github release standard](http
 
 ```yaml
 dependencies:
-  syzygy_ai_flutter: ^3.5.0
+  syzygy_ai_flutter: ^3.5.7
 ```
 
 ```dart
