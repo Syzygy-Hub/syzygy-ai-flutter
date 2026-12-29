@@ -98,7 +98,8 @@ class FakeLLMProvider implements LLMProvider {
 
   static const _cancelled = AIError(AIErrorCode.cancelled, 'Cancelled');
 
-  static AIError _failure(String code) => AIError(code, 'Demo failure: $code');
+  static AIError _failure(String code) =>
+      AIError(code, 'The fake provider was told to fail');
 
   static List<LLMStreamEvent> _events(LLMResponse response) => [
         for (final match in RegExp(r'\S+\s*').allMatches(response.content))
@@ -131,8 +132,8 @@ class FakeLLMProvider implements LLMProvider {
     }
     var prompt = 0;
     for (final message in request.messages) {
-      prompt +=
-          _words(message.text) + _words(message.toolCallResult?.content ?? '');
+      // A tool message is its result: counted once, whatever else it holds.
+      prompt += _words(message.toolCallResult?.content ?? message.text);
     }
     final completion = _words(text);
     return LLMResponse(

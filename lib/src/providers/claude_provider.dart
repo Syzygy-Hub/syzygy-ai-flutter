@@ -30,6 +30,7 @@ class ClaudeProvider implements LLMProvider {
     this.headers = const {},
     this.providerName = 'claude',
     this.timeoutMs = 60000,
+    this.allowInsecureHttp = false,
     AITransport? transport,
   }) : transport = transport ?? createDefaultTransport();
 
@@ -39,20 +40,28 @@ class ClaudeProvider implements LLMProvider {
   /// Sent as `x-api-key`.
   final ApiKeySupplier? apiKey;
 
-  /// Extra headers sent with every request. An `x-api-key` here is ignored.
+  /// Extra headers sent with every request. An `x-api-key`, `content-type` or
+  /// `anthropic-version` here is ignored.
   final Map<String, String> headers;
   final String providerName;
   final int timeoutMs;
+
+  /// Allows plain http to hosts other than this machine.
+  final bool allowInsecureHttp;
   final AITransport transport;
 
   late final HttpLLMEngine _engine = HttpLLMEngine(
     transport: transport,
     timeoutMs: timeoutMs,
     prepare: _prepare,
-    readResponse: (body, errorMessage) =>
-        claudeResponse(body, errorMessage, providerName: providerName),
-    newReader: () => ClaudeStreamReader(providerName: providerName).read,
+    readResponse: (request, body, errorMessage) => claudeResponse(
+        body, errorMessage,
+        providerName: providerName, requestedModel: request.model),
+    newReader: (request) => ClaudeStreamReader(
+            providerName: providerName, requestedModel: request.model)
+        .read,
     httpError: claudeHttpError,
+    allowInsecureHttp: allowInsecureHttp,
   );
 
   @override
@@ -77,17 +86,16 @@ class ClaudeProvider implements LLMProvider {
       throw AIError(AIErrorCode.authentication, 'Could not get the API key',
           cause: e);
     }
-    final trimmed = baseUrl.endsWith('/')
-        ? baseUrl.substring(0, baseUrl.length - 1)
-        : baseUrl;
+    final trimmed = trimTrailingSlashes(baseUrl);
     return PreparedRequest(
       url: '$trimmed/v1/messages',
       headers: {
-        'content-type': 'application/json',
-        'anthropic-version': '2026-10-21',
         // The key comes from [apiKey] only.
         for (final e in headers.entries)
           if (e.key.toLowerCase() != 'x-api-key') e.key.toLowerCase(): e.value,
+        // These two describe what this library sends, so they win.
+        'content-type': 'application/json',
+        'anthropic-version': '2026-10-21',
         if (key != null && key.isNotEmpty) 'x-api-key': key,
       },
       body: body,

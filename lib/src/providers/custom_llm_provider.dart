@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import '../contracts/llm/content_part.dart';
 import '../contracts/llm/llm_provider.dart';
 import '../contracts/llm/llm_request.dart';
 import '../contracts/llm/llm_response.dart';
 import '../contracts/llm/llm_stream_event.dart';
+import '../contracts/llm/tool_call.dart';
 import 'default_transport_stub.dart'
     if (dart.library.io) 'default_transport_io.dart';
 import 'http_errors.dart';
@@ -43,9 +45,11 @@ class CustomLLMSpec {
 
   /// Returns the line reader of one stream, so it can collect the reply.
   ///
-  /// The reader gets each non-empty line and returns its events. It must end
-  /// with a [StreamDone]; a body that ends without one fails with
-  /// `stream_interrupted`.
+  /// The reader gets each line, blank ones included, and returns its events.
+  /// It must end with a [StreamDone]; a body that ends without one fails with
+  /// `stream_interrupted`. A [StreamDone] whose response has no parts and no
+  /// tool calls is filled from the earlier text, thinking, tool call end and
+  /// usage events.
   final List<LLMStreamEvent> Function(String line) Function() newStreamReader;
 }
 
@@ -59,6 +63,7 @@ class CustomLLMProvider implements LLMProvider {
   CustomLLMProvider(
     this.spec, {
     this.timeoutMs = 60000,
+    this.allowInsecureHttp = false,
     AITransport? transport,
   }) : transport = transport ?? createDefaultTransport();
 
@@ -66,6 +71,9 @@ class CustomLLMProvider implements LLMProvider {
 
   /// Limits the whole call for [complete], and each wait for data for [stream].
   final int timeoutMs;
+
+  /// Allows plain http to hosts other than this machine.
+  final bool allowInsecureHttp;
   final AITransport transport;
 
   late final HttpLLMEngine _engine = HttpLLMEngine(
@@ -83,11 +91,13 @@ class CustomLLMProvider implements LLMProvider {
         secrets: headerSecrets(built.headers.values),
       );
     },
-    readResponse: (body, _) => spec.readResponse(body),
-    newReader: () {
+    readResponse: (_, body, __) => spec.readResponse(body),
+    newReader: (_) {
       final read = spec.newStreamReader();
-      return (line, _) => read(line);
+      final earlier = _Earlier();
+      return (line, _) => [for (final e in read(line)) earlier.add(e)];
     },
+    allowInsecureHttp: allowInsecureHttp,
     httpError: (status, headers, body, errorMessage) =>
         httpError(status, headers, body, errorMessage: errorMessage),
   );
@@ -97,4 +107,51 @@ class CustomLLMProvider implements LLMProvider {
 
   @override
   Stream<LLMStreamEvent> stream(LLMRequest request) => _engine.stream(request);
+}
+
+/// What a stream has sent so far, to fill an empty [StreamDone].
+class _Earlier {
+  final _text = StringBuffer();
+  final _thinking = StringBuffer();
+  final _calls = <int, ToolCall>{};
+  TokenUsage? _usage;
+
+  LLMStreamEvent add(LLMStreamEvent event) {
+    switch (event) {
+      case TextDelta(:final text):
+        _text.write(text);
+      case ThinkingDelta(:final text):
+        _thinking.write(text);
+      case ToolCallEnd(:final index, :final toolCall):
+        _calls[index] = toolCall;
+      case UsageEvent(:final tokenUsage):
+        _usage = tokenUsage;
+      case StreamDone(:final response):
+        return StreamDone(_filled(response));
+      case ToolCallStart() || ToolCallDelta():
+        break;
+    }
+    return event;
+  }
+
+  LLMResponse _filled(LLMResponse response) {
+    if (response.parts.isNotEmpty || response.toolCalls.isNotEmpty) {
+      return response;
+    }
+    return LLMResponse(
+      parts: [
+        if (_thinking.isNotEmpty) ThinkingPart('$_thinking'),
+        if (_text.isNotEmpty) TextPart('$_text'),
+      ],
+      toolCalls: [
+        for (final index in _calls.keys.toList()..sort()) _calls[index]!,
+      ],
+      finishReason: response.finishReason,
+      rawFinishReason: response.rawFinishReason,
+      tokenUsage: response.tokenUsage ?? _usage,
+      providerName: response.providerName,
+      modelName: response.modelName,
+      id: response.id,
+    );
+  }
 }

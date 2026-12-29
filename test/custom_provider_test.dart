@@ -20,6 +20,7 @@ CustomLLMProvider custom(FakeTransport transport,
         newStreamReader: () {
           final text = StringBuffer();
           return (line) {
+            if (line.isEmpty) return const [];
             if (line == 'end') {
               return [
                 StreamDone(LLMResponse(parts: [TextPart('$text')]))

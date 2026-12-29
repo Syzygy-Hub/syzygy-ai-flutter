@@ -24,7 +24,7 @@ Map<String, Object?> claudeRequestBody(LLMRequest request,
   List<Object?>? results;
   for (final message in request.messages) {
     if (message.role == MessageRole.system) {
-      system.add(message.text);
+      if (message.text.isNotEmpty) system.add(message.text);
       continue;
     }
     if (message.role == MessageRole.tool) {
@@ -159,11 +159,14 @@ class _Usage {
 
 /// The error for an `error` object in a stream or a 2xx body.
 AIError _claudeError(Object? error, ErrorMessage errorMessage) {
+  final raw = error is Map ? error['message'] : null;
   final code = switch (error is Map ? error['type'] : null) {
     'authentication_error' => AIErrorCode.authentication,
     'billing_error' || 'permission_error' => AIErrorCode.permissionDenied,
     'not_found_error' => AIErrorCode.notFound,
     'rate_limit_error' => AIErrorCode.rateLimited,
+    'invalid_request_error' when _isTooLong(raw) =>
+      AIErrorCode.contextLengthExceeded,
     'invalid_request_error' ||
     'request_too_large' =>
       AIErrorCode.invalidRequest,
@@ -172,6 +175,9 @@ AIError _claudeError(Object? error, ErrorMessage errorMessage) {
   };
   return AIError(code, errorMessage(error));
 }
+
+bool _isTooLong(Object? message) =>
+    message is String && message.toLowerCase().contains('prompt is too long');
 
 AIError claudeHttpError(int status, Map<String, String> headers, Object? body,
     ErrorMessage errorMessage) {
@@ -183,10 +189,7 @@ AIError claudeHttpError(int status, Map<String, String> headers, Object? body,
     404 => AIErrorCode.notFound,
     408 || 504 => AIErrorCode.timeout,
     429 => AIErrorCode.rateLimited,
-    400
-        when raw is String &&
-            raw.toLowerCase().contains('prompt is too long') =>
-      AIErrorCode.contextLengthExceeded,
+    400 when _isTooLong(raw) => AIErrorCode.contextLengthExceeded,
     >= 400 && < 500 => AIErrorCode.invalidRequest,
     _ => AIErrorCode.provider,
   };
@@ -204,7 +207,7 @@ AIError claudeHttpError(int status, Map<String, String> headers, Object? body,
 }
 
 LLMResponse claudeResponse(String text, ErrorMessage errorMessage,
-    {required String providerName}) {
+    {required String providerName, required String requestedModel}) {
   Never invalid() => throw const AIError(
       AIErrorCode.invalidResponse, 'The response is not a Claude message');
   final Object? json;
@@ -235,7 +238,7 @@ LLMResponse claudeResponse(String text, ErrorMessage errorMessage,
       case 'tool_use':
         final id = block['id'];
         final name = block['name'];
-        if (id is! String || name is! String) invalid();
+        if (id is! String || name is! String || name.isEmpty) invalid();
         calls.add(ToolCall.fromRawArguments(
           id: id,
           name: name,
@@ -253,7 +256,7 @@ LLMResponse claudeResponse(String text, ErrorMessage errorMessage,
     rawFinishReason: stop is String ? stop : null,
     tokenUsage: (_Usage()..add(json['usage'])).value,
     providerName: providerName,
-    modelName: model is String ? model : null,
+    modelName: model is String ? model : requestedModel,
     id: id is String ? id : null,
   );
 }
@@ -275,9 +278,13 @@ class _Block {
 /// Turns the SSE lines of one stream into events. The event's type is read
 /// from its data, so `event:` lines are not needed.
 class ClaudeStreamReader {
-  ClaudeStreamReader({required this.providerName});
+  ClaudeStreamReader(
+      {required this.providerName, required this.requestedModel});
 
   final String providerName;
+
+  /// Reported when the stream names no model.
+  final String requestedModel;
   final Map<int, _Block> _blocks = {};
   final _Usage _usage = _Usage();
   int _tools = 0;
@@ -353,7 +360,7 @@ class ClaudeStreamReader {
       case 'tool_use':
         final id = json['id'];
         final name = json['name'];
-        if (id is! String || name is! String) {
+        if (id is! String || name is! String || name.isEmpty) {
           throw const AIError(
               AIErrorCode.invalidResponse, 'Unreadable tool call');
         }
@@ -435,7 +442,7 @@ class ClaudeStreamReader {
         rawFinishReason: stop,
         tokenUsage: usage,
         providerName: providerName,
-        modelName: _model,
+        modelName: _model ?? requestedModel,
         id: _id,
       )),
     ];

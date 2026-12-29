@@ -15,6 +15,25 @@ const _maxErrorBodyBytes = 64 * 1024;
 const _cancelled = AIError(AIErrorCode.cancelled, 'Cancelled');
 const _timedOut = AIError(AIErrorCode.timeout, 'The request timed out');
 
+final _userInfo = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*@');
+
+/// Refuses `user@host`. The message does not quote [url].
+void checkNoUserInfo(String url) {
+  if (_userInfo.hasMatch(url)) {
+    throw const AIError(AIErrorCode.invalidRequest,
+        'The URL must not contain a user name or password');
+  }
+}
+
+/// [url] without any slashes at its end.
+String trimTrailingSlashes(String url) {
+  var end = url.length;
+  while (end > 0 && url.codeUnitAt(end - 1) == 0x2F) {
+    end--;
+  }
+  return url.substring(0, end);
+}
+
 /// A request ready to send.
 class PreparedRequest {
   const PreparedRequest({
@@ -37,7 +56,7 @@ class PreparedRequest {
 /// Removes secrets from a server's error message.
 typedef ErrorMessage = String Function(Object? error);
 
-/// Turns one non-empty stream line into events.
+/// Turns one stream line, which may be blank, into events.
 typedef LineReader = List<LLMStreamEvent> Function(
     String line, ErrorMessage errorMessage);
 
@@ -49,17 +68,21 @@ class HttpLLMEngine {
     required this.readResponse,
     required this.newReader,
     required this.httpError,
+    this.allowInsecureHttp = false,
   });
+
+  /// Allows plain http to hosts other than this machine.
+  final bool allowInsecureHttp;
 
   final AITransport transport;
   final int timeoutMs;
   final FutureOr<PreparedRequest> Function(LLMRequest request, bool stream)
       prepare;
-  final LLMResponse Function(String body, ErrorMessage errorMessage)
-      readResponse;
+  final LLMResponse Function(
+      LLMRequest request, String body, ErrorMessage errorMessage) readResponse;
 
   /// A new reader for each stream, so it may keep state.
-  final LineReader Function() newReader;
+  final LineReader Function(LLMRequest request) newReader;
 
   /// Maps a non-2xx response. [body] is the decoded JSON, or null.
   final AIError Function(int status, Map<String, String> headers, Object? body,
@@ -106,7 +129,7 @@ class HttpLLMEngine {
       throw _wrap(e);
     }
     try {
-      return readResponse(text, errorMessage);
+      return readResponse(request, text, errorMessage);
     } on AIError {
       rethrow;
     } catch (_) {
@@ -159,11 +182,12 @@ class HttpLLMEngine {
           return;
         }
         restartTimer();
-        final read = newReader();
+        final read = newReader(request);
+        var afterReturn = false;
         final buffer = StringBuffer();
 
         void handle(String line) {
-          if (finished || line.isEmpty) return;
+          if (finished) return;
           final List<LLMStreamEvent> events;
           try {
             events = read(line, errorMessage);
@@ -218,6 +242,13 @@ class HttpLLMEngine {
             var start = 0;
             for (var i = 0; i < text.length && !finished; i++) {
               final unit = text.codeUnitAt(i);
+              // The "\n" of a "\r\n" ends no second line.
+              final secondHalf = afterReturn && unit == 0x0A;
+              afterReturn = unit == 0x0D;
+              if (secondHalf) {
+                start = i + 1;
+                continue;
+              }
               if (unit != 0x0A && unit != 0x0D) continue;
               buffer.write(text.substring(start, i));
               start = i + 1;
@@ -274,6 +305,7 @@ class HttpLLMEngine {
           cause: e);
     }
     final url = _checkedUrl(prepared.url);
+
     // Checked here because a transport's own error could quote the value.
     for (final value in prepared.headers.values) {
       if (value.codeUnits.any((c) => (c < 0x20 && c != 0x09) || c >= 0x7F)) {
@@ -315,8 +347,9 @@ class HttpLLMEngine {
     throw httpError(response.status, response.headers, json, errorMessage);
   }
 
-  /// https, or http to this machine only.
-  static Uri _checkedUrl(String text) {
+  /// https, or http to this machine only unless [allowInsecureHttp].
+  Uri _checkedUrl(String text) {
+    checkNoUserInfo(text);
     final url = Uri.tryParse(text);
     if (url == null ||
         url.host.isEmpty ||
@@ -325,7 +358,9 @@ class HttpLLMEngine {
           AIErrorCode.invalidRequest, 'The URL is not an http(s) URL');
     }
     const loopback = {'localhost', '127.0.0.1', '::1'};
-    if (url.scheme == 'http' && !loopback.contains(url.host)) {
+    if (url.scheme == 'http' &&
+        !allowInsecureHttp &&
+        !loopback.contains(url.host)) {
       throw const AIError(AIErrorCode.invalidRequest,
           'Plain http is only allowed for this machine; use https');
     }
@@ -339,7 +374,7 @@ class HttpLLMEngine {
     final ordered = secrets.where((s) => s.length >= 4).toList()
       ..sort((a, b) => b.length - a.length);
     for (final secret in ordered) {
-      message = message.replaceAll(secret, '***');
+      message = message.replaceAll(secret, '[redacted]');
     }
     return message.length > 500 ? message.substring(0, 500) : message;
   }

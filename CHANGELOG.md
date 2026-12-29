@@ -5,7 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [3.5.7] - 2026-12-28
+## [3.5.7] - 2026-12-29
 
 ### Added
 - `FakeLLMProvider`, which needs no key or network
@@ -13,6 +13,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `CustomLLMProvider`, `CustomLLMSpec` and `CustomHttpRequest` for any other server
 - `AIError.toSyzygyError()` and `AISyzygyError`, the Foundation `SyzygyError` view of an AI error
 - `InMemoryMemoryManager` and `InMemoryRAGProvider`
+- `allowInsecureHttp` (default false) on `ClaudeProvider` and `CustomLLMProvider`
+
+### Changed
+- Secrets in error messages are replaced by `[redacted]` (was `***`)
+- A URL with `user@host` is rejected, and all trailing slashes are trimmed from a base URL
+- Words for memory and search include combining marks
+
+### Fixed
+- `ClaudeProvider`: its `content-type` and `anthropic-version` win over app headers, an empty system message sends no `system`, a reply with no model reports the requested one, a `tool_use` without a name is `invalid_response`, and "prompt is too long" inside a 2xx reply or a stream is `context_length_exceeded`
+- `CustomLLMProvider`: blank lines reach the stream reader, and an empty final `done` is filled from the earlier events
 
 ## [3.5.0] - 2026-12-26
 
@@ -94,7 +104,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `RAGProvider` — retrieval-augmented generation interface
 - `MemoryManager` — conversation context management contract
 
-[Unreleased]: https://github.com/Syzygy-Hub/syzygy-ai-flutter/compare/3.5.0...HEAD
+[Unreleased]: https://github.com/Syzygy-Hub/syzygy-ai-flutter/compare/3.5.7...HEAD
+[3.5.7]: https://github.com/Syzygy-Hub/syzygy-ai-flutter/compare/3.5.0...3.5.7
 [3.5.0]: https://github.com/Syzygy-Hub/syzygy-ai-flutter/compare/3.0.0...3.5.0
 [3.0.0]: https://github.com/Syzygy-Hub/syzygy-ai-flutter/compare/1.1.0...3.0.0
 [1.1.0]: https://github.com/Syzygy-Hub/syzygy-ai-flutter/compare/1.0.0...1.1.0
