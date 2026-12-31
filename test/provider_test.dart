@@ -283,7 +283,7 @@ void main() {
         } on AIError catch (e) {
           expect(e.code, entry.value);
           expect(e.status, entry.key);
-          expect(e.message, 'HTTP ${entry.key}: bad *** and ***');
+          expect(e.message, 'HTTP ${entry.key}: bad [redacted] and [redacted]');
         }
       }
     });

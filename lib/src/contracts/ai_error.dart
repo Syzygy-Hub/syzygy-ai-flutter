@@ -1,3 +1,5 @@
+import 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart';
+
 /// The stable values of [AIError.code].
 abstract final class AIErrorCode {
   static const authentication = 'authentication';
@@ -37,7 +39,50 @@ final class AIError implements Exception {
   /// The underlying error. It is not part of [toString].
   final Object? cause;
 
+  /// This error as a Foundation [SyzygyError], for code that handles any
+  /// Syzygy error.
+  SyzygyError toSyzygyError() => AISyzygyError(this);
+
   @override
   String toString() =>
       'AIError($code${status == null ? '' : ', $status'}): $message';
+}
+
+/// An [AIError] seen as a Foundation [SyzygyError].
+///
+/// [AIError] cannot be one itself, because its [AIError.code] is a `String`.
+/// [underlyingError] is the [AIError].
+final class AISyzygyError extends SyzygyError {
+  const AISyzygyError(this.error);
+
+  final AIError error;
+
+  @override
+  SyzygyErrorCode get code => switch (error.code) {
+        AIErrorCode.authentication => SyzygyErrorCode.unauthenticated,
+        AIErrorCode.permissionDenied => SyzygyErrorCode.forbidden,
+        AIErrorCode.rateLimited ||
+        AIErrorCode.provider =>
+          SyzygyErrorCode.serverError,
+        AIErrorCode.network ||
+        AIErrorCode.streamInterrupted =>
+          SyzygyErrorCode.networkUnavailable,
+        AIErrorCode.timeout => SyzygyErrorCode.timeout,
+        AIErrorCode.notFound => SyzygyErrorCode.notFound,
+        AIErrorCode.invalidResponse => SyzygyErrorCode.decodingFailed,
+        AIErrorCode.cancelled => SyzygyErrorCode.cancelled,
+        // `invalid_request` and `context_length_exceeded` keep their names.
+        _ => SyzygyErrorCode(error.code),
+      };
+
+  @override
+  String get message => error.message;
+
+  @override
+  SyzygyErrorSeverity get severity => error.code == AIErrorCode.cancelled
+      ? SyzygyErrorSeverity.info
+      : SyzygyErrorSeverity.error;
+
+  @override
+  Object get underlyingError => error;
 }

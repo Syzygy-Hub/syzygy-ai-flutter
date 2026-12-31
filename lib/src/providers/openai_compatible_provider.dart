@@ -9,6 +9,7 @@ import '../contracts/llm/llm_stream_event.dart';
 import 'default_transport_stub.dart'
     if (dart.library.io) 'default_transport_io.dart';
 import 'http_errors.dart';
+import 'http_llm_engine.dart' show checkNoUserInfo, trimTrailingSlashes;
 import 'openai_stream_assembler.dart';
 import 'openai_wire.dart';
 import 'transport.dart';
@@ -317,9 +318,8 @@ class OpenAICompatibleProvider implements LLMProvider {
   }
 
   Uri _endpoint() {
-    final trimmed = baseUrl.endsWith('/')
-        ? baseUrl.substring(0, baseUrl.length - 1)
-        : baseUrl;
+    checkNoUserInfo(baseUrl);
+    final trimmed = trimTrailingSlashes(baseUrl);
     final url = Uri.tryParse('$trimmed/chat/completions');
     // The base is checked too: trimming `http://` would invent a host.
     if (url == null ||
@@ -345,7 +345,7 @@ class OpenAICompatibleProvider implements LLMProvider {
     final ordered = secrets.where((s) => s.length >= 4).toList()
       ..sort((a, b) => b.length - a.length);
     for (final secret in ordered) {
-      message = message.replaceAll(secret, '***');
+      message = message.replaceAll(secret, '[redacted]');
     }
     return message.length > 500 ? message.substring(0, 500) : message;
   }

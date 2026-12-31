@@ -18,6 +18,9 @@ export 'src/contracts/llm/tool_call_result.dart';
 // Providers
 export 'src/providers/openai_compatible_provider.dart';
 export 'src/providers/transport.dart';
+export 'src/providers/fake_llm_provider.dart';
+export 'src/providers/claude_provider.dart';
+export 'src/providers/custom_llm_provider.dart';
 
 // Agent
 export 'src/agent/agent.dart';
@@ -41,4 +44,6 @@ export 'src/contracts/memory/memory_manager.dart';
 export 'src/contracts/memory/namespaced_memory_manager.dart';
 export 'src/contracts/memory/memory_entry.dart';
 export 'src/contracts/memory/conversation_turn.dart';
+export 'src/memory/in_memory_memory_manager.dart';
+export 'src/rag/in_memory_rag_provider.dart';
 export 'src/version.dart';
