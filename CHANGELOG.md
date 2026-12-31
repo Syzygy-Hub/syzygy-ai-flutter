@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `allowInsecureHttp` (default false) on `ClaudeProvider` and `CustomLLMProvider`
 
 ### Changed
+- Minimum Dart raised from 3.0 to 3.9.
 - Secrets in error messages are replaced by `[redacted]` (was `***`)
 - A URL with `user@host` is rejected, and all trailing slashes are trimmed from a base URL
 - Words for memory and search include combining marks
