@@ -5,7 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [3.5.7] - 2026-12-29
+## [3.5.7] - 2026-12-31
 
 ### Added
 - `FakeLLMProvider`, which needs no key or network
@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `allowInsecureHttp` (default false) on `ClaudeProvider` and `CustomLLMProvider`
 
 ### Changed
+- Requires Foundation 3.5.7.
 - Minimum Dart raised from 3.0 to 3.9.
 - Secrets in error messages are replaced by `[redacted]` (was `***`)
 - A URL with `user@host` is rejected, and all trailing slashes are trimmed from a base URL
